@@ -1,6 +1,7 @@
 name: flyrank-capstone-widget-platform
 base_url: http://localhost:8000
 run: docker compose up --build
+migrate: python -m app.db.migrate
 seed: python -m app.db.seed
 test: pytest
 endpoints:
@@ -9,4 +10,3 @@ endpoints:
   public_config: /public/widgets/{public_id}/config
   public_submissions: /public/widgets/{public_id}/submissions
   dashboard: /dashboard
-
