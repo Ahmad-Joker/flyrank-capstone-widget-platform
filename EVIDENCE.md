@@ -22,6 +22,24 @@ Latest rerun after documentation and Docker command patch:
 17 passed, 1 warning in 2.01s
 ```
 
+Latest local rerun before Docker verification:
+
+```text
+17 passed, 1 warning in 1.86s
+```
+
+Docker container rerun:
+
+```powershell
+docker compose exec -T api pytest -q
+```
+
+Observed output:
+
+```text
+17 passed, 1 warning in 3.23s
+```
+
 ## Requirements Evidence
 
 Layered architecture: implemented under `app/api`, `app/services`, `app/repositories`, `app/db`; exercised by `tests/test_api.py`.
@@ -125,16 +143,132 @@ docker compose config
 
 Observed result: command succeeded and rendered valid `api`, `db`, network, and `postgres-data` volume configuration.
 
-Attempted command:
+Docker engine check:
 
 ```powershell
-docker compose up -d db
+docker version
 ```
 
-Observed blocker:
+Observed result: Docker Desktop 4.84.0 with Linux engine 29.6.2 was running.
+
+Full stack command:
+
+```powershell
+docker compose up --build -d
+```
+
+The first run timed out while downloading/building the Python image and dependencies. Re-running the build with a longer timeout succeeded:
 
 ```text
-unable to get image 'postgres:16-alpine': failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running
+Image flyrank-capstone-widget-platform-api Built
 ```
 
-Manual action required: start Docker Desktop / Docker Linux engine, then rerun `docker compose up --build`.
+Service start command:
+
+```powershell
+docker compose up -d
+```
+
+Observed result:
+
+```text
+Container flyrank-capstone-widget-platform-db-1 Healthy
+Container flyrank-capstone-widget-platform-api-1 Started
+```
+
+Migration/startup log:
+
+```text
+applied 001_initial.sql
+Uvicorn running on http://0.0.0.0:8000
+```
+
+Health check:
+
+```powershell
+curl.exe -sS -i http://127.0.0.1:8000/health
+```
+
+Observed result:
+
+```text
+HTTP/1.1 200 OK
+{"ok":true}
+```
+
+PostgreSQL migration and persistence checks:
+
+```text
+schema_migrations: 001_initial.sql
+widgets: 1
+submissions: 7
+```
+
+Indexes present:
+
+```text
+idx_submissions_created_at
+idx_submissions_tenant_id
+idx_submissions_widget_id
+idx_widgets_public_id
+idx_widgets_tenant_id
+submissions_widget_id_idempotency_key_key
+```
+
+Persistence probe:
+
+```powershell
+docker compose down
+docker compose up -d
+```
+
+Observed result: after restart without deleting volumes, the database still contained `widgets: 1` and `submissions: 7`.
+
+## Live HTTP Probe Output
+
+Created widget through Docker API:
+
+```text
+CREATE_WIDGET 201 ... "public_id":"5bb22b774fd0f5b53871e899" ... "embed_snippet":"<script src=\"http://localhost:8000/widget.v1.js?id=5bb22b774fd0f5b53871e899\"></script>"
+```
+
+Valid submission and dashboard visibility:
+
+```text
+VALID_SUBMISSION 200 {"ok":true,"stored":true,"submission_id":1,"idempotent_replay":false}
+DASHBOARD_SUBMISSIONS 200 [{"id":1,"widget_id":1,"tenant_id":"docker-tenant",...}]
+```
+
+Validation:
+
+```text
+INVALID_EMAIL 422
+OVERSIZED 413 {"detail":"Payload too large"}
+```
+
+Idempotency:
+
+```text
+IDEMPOTENCY_FIRST 200 {"ok":true,"stored":true,"submission_id":2,"idempotent_replay":false}
+IDEMPOTENCY_SECOND 200 {"ok":true,"stored":true,"submission_id":2,"idempotent_replay":true}
+```
+
+Honeypot:
+
+```text
+HONEYPOT 200 {"ok":true,"stored":false,"reason":"spam_dropped"}
+```
+
+Rate limit:
+
+```text
+BURST_STATUSES [200, 200, 200, 200, 200, 429, 429, 429]
+```
+
+Cache and CORS headers:
+
+```text
+/widget.v1.js: cache-control: public, max-age=31536000, immutable
+/public/widgets/{public_id}/config: cache-control: public, max-age=60
+OPTIONS submission: access-control-allow-origin: http://localhost:5500
+```

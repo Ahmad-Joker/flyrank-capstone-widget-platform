@@ -180,7 +180,6 @@ Create a widget with `Authorization: Bearer tenant:demo-tenant`, paste its publi
 
 - Local bearer-token auth is used unless Supabase credentials are added.
 - The rate limiter is in-memory and intended for development/demo, not multi-instance production.
-- Docker clean-start evidence requires Docker Desktop’s Linux engine to be running.
 - No runtime AI APIs are used, so no AI inference cost tracking is applicable.
 
 ## BUILDLOG
@@ -190,4 +189,3 @@ Create a widget with `Authorization: Bearer tenant:demo-tenant`, paste its publi
 ## EVIDENCE
 
 `EVIDENCE.md` maps capstone requirements to concrete test names and command output.
-

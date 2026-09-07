@@ -32,3 +32,10 @@
 - Manual review: ran pytest successfully and checked that Docker was installed but daemon access failed.
 - Decision: keep evidence honest by distinguishing deterministic pytest coverage from the blocked Docker/PostgreSQL clean-start probe.
 
+## 2026-09-07 - Docker Verification Follow-Up
+
+- Implemented: added `pytest.ini` with `pythonpath = .` so the advertised `pytest` command works inside the Docker API container as well as locally.
+- AI/Codex assistance: Codex rechecked Docker after the engine was started, built the API image, started the full Compose stack, ran live HTTP probes, checked PostgreSQL migrations/indexes/counts, verified persistence across `docker compose down` and `up`, and updated evidence.
+- Mistakes or corrections: the initial `docker compose up --build -d` timed out during slow image/dependency downloads; reran `docker compose build api` with a longer timeout successfully. Plain `pytest` initially failed in the container due to import path behavior; fixed with `pytest.ini`.
+- Manual review: verified `curl` health returned `200 OK`, Dockerized pytest passed, and persisted database counts survived restart without removing the volume.
+- Decision: keep Compose using named volume persistence and document the real build timing issue rather than hiding it.
