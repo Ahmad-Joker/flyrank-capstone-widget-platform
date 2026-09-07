@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 from starlette.responses import JSONResponse
 
 from app.api import auth, dashboard, public, widgets
@@ -33,6 +34,10 @@ def create_app() -> FastAPI:
     def health() -> dict:
         return {"ok": True}
 
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/docs")
+
     app.include_router(auth.router)
     app.include_router(widgets.router)
     app.include_router(public.router)
@@ -41,4 +46,3 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
-

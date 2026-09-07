@@ -23,6 +23,12 @@ def test_auth_rejects_missing_token_and_accepts_valid_token(client, tenant_a, wi
     assert client.post("/widgets", headers=tenant_a, json=widget_payload).status_code == 201
 
 
+def test_root_redirects_to_docs(client):
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "/docs"
+
+
 def test_widget_crud_and_embed(client, tenant_a, widget_payload):
     widget = create_widget(client, tenant_a, widget_payload)
     assert widget["embed_snippet"].endswith(f"/widget.v1.js?id={widget['public_id']}\"></script>")
@@ -185,4 +191,3 @@ def test_openapi_generated(client):
 def test_customer_site_exists():
     html = Path("customer-site/index.html").read_text()
     assert "localhost:8000/widget.v1.js" in html
-
