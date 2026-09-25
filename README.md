@@ -1,5 +1,7 @@
 # FlyRank Capstone Widget Platform
 
+> **Status:** Implemented and tested capstone for local demonstration. No public deployment is currently claimed.
+
 ## Problem
 
 Small site owners need a simple way to capture leads from their own pages without building backend forms, storage, analytics, spam handling, or cross-origin API plumbing themselves.
