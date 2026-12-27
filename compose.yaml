@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: flyrank
       POSTGRES_PASSWORD: flyrank_dev_password
     ports:
-      - "5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -24,7 +24,7 @@ services:
       DATABASE_URL: postgresql://flyrank:flyrank_dev_password@db:5432/flyrank
       AUTH_MODE: local
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy

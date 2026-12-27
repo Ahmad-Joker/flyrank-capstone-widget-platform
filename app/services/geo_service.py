@@ -1,6 +1,9 @@
+import logging
 from dataclasses import dataclass
 
 import httpx
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -48,7 +51,8 @@ class GeoService:
                 result = provider.lookup(ip_address)
                 if result.country or result.city:
                     return result
-            except Exception:
+            except Exception as exc:  # noqa: BLE001 - geo is best-effort; never fail a lead on it
+                logger.warning("geo provider %s failed: %s", type(provider).__name__, type(exc).__name__)
                 continue
         return GeoResult()
 
