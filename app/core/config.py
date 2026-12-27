@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,6 +21,21 @@ class Settings(BaseSettings):
     notification_retries: int = 2
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def _refuse_unsafe_auth(self) -> "Settings":
+        """Fail at startup instead of silently running with spoofable auth.
+
+        AUTH_MODE=local trusts `Bearer tenant:<id>` from any caller, so it is only allowed
+        when APP_ENV is development or test. No other auth mode is implemented yet.
+        """
+        if self.auth_mode != "local":
+            raise ValueError(f"AUTH_MODE={self.auth_mode!r} is not implemented; only 'local' exists")
+        if self.app_env not in {"development", "test"}:
+            raise ValueError("AUTH_MODE=local accepts unauthenticated tenant IDs and is only allowed with APP_ENV=development or test")
+        if self.rate_limit_max < 1 or self.rate_limit_window_seconds < 1 or self.max_submission_bytes < 1:
+            raise ValueError("rate limit and body size settings must be positive")
+        return self
 
     @property
     def allowed_origin_list(self) -> list[str]:
