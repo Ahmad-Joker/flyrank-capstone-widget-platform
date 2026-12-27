@@ -59,23 +59,38 @@
       var message = document.createElement("p");
       form.appendChild(message);
 
+      // One Idempotency-Key per lead, not per click: a double-click or a resubmit after a
+      // network error reuses the key, so the API stores the lead once. A new key is only
+      // created after the server confirms the lead was received.
+      var pendingKey = null;
+      var inFlight = false;
       form.addEventListener("submit", function (event) {
         event.preventDefault();
+        if (inFlight) return;
+        inFlight = true;
+        button.disabled = true;
+        if (!pendingKey) pendingKey = crypto.randomUUID();
         var payload = {};
         new FormData(form).forEach(function (value, key) {
           payload[key] = String(value);
         });
         fetch(apiBase + "/public/widgets/" + encodeURIComponent(widgetId) + "/submissions", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+          headers: { "Content-Type": "application/json", "Idempotency-Key": pendingKey },
           body: JSON.stringify({ payload: payload })
         })
           .then(function (res) {
             if (!res.ok) throw new Error("Submission failed");
+            pendingKey = null;
+            form.reset();
             message.textContent = "Thanks. Your information was received.";
           })
           .catch(function () {
-            message.textContent = "Sorry, something went wrong.";
+            message.textContent = "Sorry, something went wrong. Please try again.";
+          })
+          .finally(function () {
+            inFlight = false;
+            button.disabled = false;
           });
       });
 
