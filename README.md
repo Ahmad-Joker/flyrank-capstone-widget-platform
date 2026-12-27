@@ -1,6 +1,65 @@
 # FlyRank Capstone Widget Platform
 
-> **Status:** Implemented and tested capstone for local demonstration. No public deployment is currently claimed.
+[![CI](https://github.com/Ahmad-Joker/flyrank-capstone-widget-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/Ahmad-Joker/flyrank-capstone-widget-platform/actions/workflows/ci.yml)
+
+> **Status:** Implemented and tested capstone for local demonstration. No public deployment is currently claimed, and it has not been used by real site owners.
+
+![Embeddable widget rendered on a separate customer site (localhost:5500) from config served by the API (localhost:8000)](docs/images/customer-site-widget.png)
+
+## Quick start (verified 2026-12-27, Docker only)
+
+```bash
+docker compose up -d --build --wait      # PostgreSQL 16 + API; migrations run on start
+python scripts/smoke.py                  # needs `pip install httpx`; 10 end-to-end checks
+open http://localhost:8000/docs          # interactive API docs (OpenAPI)
+docker compose down -v
+```
+
+If port 5432 is already used locally, set `POSTGRES_HOST_PORT=55433` first. The smoke
+script creates a widget as one tenant, submits a lead cross-origin, retries it with the same
+`Idempotency-Key`, and checks that a second tenant sees nothing. It also checks that an
+unauthenticated request gets 401 and an oversized body gets 413.
+
+### Sample requests
+
+```bash
+# 1. Create a widget (owner API; local dev auth, see Security Model)
+curl -s -X POST localhost:8000/widgets -H "Authorization: Bearer tenant:demo" -H "Content-Type: application/json" \
+  -d '{"type":"signup","title":"Get launch updates","description":"","button_text":"Join",
+       "fields":[{"name":"email","label":"Email","type":"email","required":true}],"display_options":{}}'
+# -> 201 {"id": 1, "public_id": "74e4…", ..., "embed_snippet": "<script src=...>"}
+
+# 2. Submit a lead as the public widget would (no auth; rate limited, idempotent)
+curl -s -X POST localhost:8000/public/widgets/<public_id>/submissions -H "Content-Type: application/json" \
+  -H "Idempotency-Key: lead-123" -d '{"payload":{"email":"lead@example.com"}}'
+# -> {"ok": true, "stored": true, "submission_id": 1, "idempotent_replay": false}
+# same request again -> "idempotent_replay": true, same submission_id
+
+# 3. Read the owner's dashboard
+curl -s localhost:8000/dashboard/stats -H "Authorization: Bearer tenant:demo"
+# -> {"total": 1, "by_widget": [...], "country_breakdown": [...], "over_time": [...]}
+```
+
+To try the embed in a browser, run `python -m http.server 5500` in `customer-site/` after
+replacing `REPLACE_WITH_WIDGET_PUBLIC_ID` in `index.html` with the `public_id` from step 1.
+
+## Tests
+
+| Suite | Count | What it exercises |
+|---|---:|---|
+| `tests/test_api.py` | 18 | HTTP contract with in-memory repositories: validation, CORS, caching, honeypot, rate limit, notification failure |
+| `tests/test_hardening.py` | 7 | config guard against unsafe auth, health check with DB down, streamed body-size limit |
+| `tests/integration/` | 9 | **real PostgreSQL 16**: migrations, tenant isolation in SQL, the unique-constraint idempotency under 8 concurrent inserts, rate limiting, cascade delete |
+
+```bash
+pip install -r requirements.txt
+python -m pytest -q                                  # 25 passed, 9 skipped (no database)
+TEST_DATABASE_URL=postgresql://flyrank:flyrank_dev_password@localhost:5432/flyrank_test \
+  python -m pytest -q                                # 34 passed (needs a disposable database)
+```
+
+CI runs all 34 against a PostgreSQL service container, plus ruff, pip-audit, a Docker
+Compose end-to-end job and a gitleaks secret scan.
 
 ## Problem
 
@@ -73,7 +132,9 @@ The script discovers its own tag, fetches `/public/widgets/{public_id}/config`, 
 
 ## Security Model
 
-Local development auth accepts `Authorization: Bearer tenant:<tenant-id>`. The auth boundary is isolated in `app/core/security.py` so Supabase Auth verification can replace the local mode when credentials are provided. Password storage is not implemented.
+Local development auth accepts `Authorization: Bearer tenant:<tenant-id>`. **This is not authentication:** any caller can claim any tenant ID. It exists so the multi-tenant data model can be exercised locally. The auth boundary is isolated in `app/core/security.py`, so real token verification (e.g. Supabase or another OIDC provider's JWTs) can replace it there. **That replacement is not implemented.** The `SUPABASE_*` settings are placeholders, and setting them changes nothing.
+
+To keep this from being deployed by accident, settings validation refuses to start the app if `AUTH_MODE=local` is combined with any `APP_ENV` other than `development` or `test`, or if `AUTH_MODE` is set to anything else (`tests/test_hardening.py`). Password storage is not implemented.
 
 ## CORS
 
@@ -178,10 +239,29 @@ Replace `REPLACE_WITH_WIDGET_PUBLIC_ID` in `customer-site/index.html` with a cre
 
 Create a widget with `Authorization: Bearer tenant:demo-tenant`, paste its public ID into the customer site, submit a lead from `localhost:5500`, then verify it through `/dashboard/submissions`. Additional probes are covered in `EVIDENCE.md` and pytest names.
 
+## Review fixes (2026-12-27)
+
+| Problem found | Why it mattered | Fix | Evidence |
+|---|---|---|---|
+| Every test replaced the repositories with in-memory fakes | Tenant isolation and idempotency live in SQL, which was never executed under test | 9 integration tests against real PostgreSQL, run in CI | `tests/integration/` |
+| The widget generated a new `Idempotency-Key` on every click | A double-click stored the lead twice (reproduced in a browser: 2 rows); server idempotency never protected widget users | One key per lead, kept across error retries; button disabled while in flight | browser check: triple-click → 1 row; lost response + retry → 1 row |
+| FastAPI 0.116 pinned Starlette 0.47.3 | 12 published advisories (plus 2 for pytest 8.4.1) | Upgraded to FastAPI 0.169.1 / Starlette 1.11.2 / pytest 9.2.0 | `pip-audit -r requirements.txt`: no known vulnerabilities |
+| README said Supabase auth activates when credentials are provided | No such code exists; the claim was false | Corrected the docs; startup now refuses unsafe auth configurations | `tests/test_hardening.py` |
+| Body-size check read the whole body first | A chunked request without `Content-Length` was buffered without bound before rejection | Reject on declared length; count while streaming | `test_chunked_body_over_limit_is_rejected_without_content_length` |
+| `/health` returned ok without touching the database | The container could report healthy with the DB down | `SELECT 1` round-trip, 503 on failure; Docker `HEALTHCHECK` | `test_health_returns_503_when_database_is_down` |
+| No CI | Nothing ran the tests on push | GitHub Actions: tests on Postgres, ruff, pip-audit, Compose smoke, secret scan | `.github/workflows/ci.yml` |
+
+Smaller changes: the container runs as a non-root user; Compose binds ports to 127.0.0.1;
+geo-provider failures are logged instead of swallowed silently.
+
 ## Limitations
 
-- Local bearer-token auth is used unless Supabase credentials are added.
-- The rate limiter is in-memory and intended for development/demo, not multi-instance production.
+- **No real authentication** (see Security Model). This is the main gap before any deployment.
+- The rate limiter is in-memory and per-process: it resets on restart, is not shared across instances, and keeps a bucket per IP. Production would use Redis or a gateway limit.
+- Rate limiting runs before the idempotency check, so a retry within the window can get a 429 even though it would have been a replay. The widget keeps the key, so a later retry still deduplicates.
+- Reusing an `Idempotency-Key` with a *different* payload returns the original submission instead of a 409.
+- `widget.v1.js` is served `immutable` for a year, so changes to it (such as the double-click fix) do not reach browsers that cached the old file. Production would publish versioned or content-hashed filenames.
+- Geo enrichment calls free third-party services synchronously during the request.
 - No runtime AI APIs are used, so no AI inference cost tracking is applicable.
 
 ## BUILDLOG

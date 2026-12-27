@@ -272,3 +272,13 @@ Cache and CORS headers:
 /public/widgets/{public_id}/config: cache-control: public, max-age=60
 OPTIONS submission: access-control-allow-origin: http://localhost:5500
 ```
+
+## Review update — 2026-12-27
+
+- `python -m pytest -q` with `TEST_DATABASE_URL` set (PostgreSQL 16 container): **34 passed**
+  (18 original + 7 hardening + 9 integration). Without a database: 25 passed, 9 skipped.
+- `ruff check .`: clean. `pip-audit -r requirements.txt`: no known vulnerabilities after the upgrade.
+- `docker compose up -d --build --wait && python scripts/smoke.py`: 10/10 PASS.
+- Widget double-submit reproduced in a browser before the fix (2 rows) and fixed after it
+  (1 row for a triple-click; 1 row for a lost response followed by a retry).
+See README "Review fixes" for the full list.
