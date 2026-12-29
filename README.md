@@ -4,6 +4,8 @@
 
 > **Status:** Implemented and tested capstone for local demonstration. No public deployment is currently claimed, and it has not been used by real site owners.
 
+Five-minute summary of what was verified and how to re-run it: [PROJECT_EVIDENCE.md](PROJECT_EVIDENCE.md).
+
 ![Embeddable widget rendered on a separate customer site (localhost:5500) from config served by the API (localhost:8000)](docs/images/customer-site-widget.png)
 
 ## Quick start (verified 2026-12-27, Docker only)
@@ -270,4 +272,4 @@ geo-provider failures are logged instead of swallowed silently.
 
 ## EVIDENCE
 
-`EVIDENCE.md` maps capstone requirements to concrete test names and command output.
+`EVIDENCE.md` maps capstone requirements to concrete test names and command output. [`PROJECT_EVIDENCE.md`](PROJECT_EVIDENCE.md) summarizes the 2026-12-27 review: what was re-checked, the bugs found and fixed, and what is not claimed.
